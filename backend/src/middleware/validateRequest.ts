@@ -1,11 +1,11 @@
 import { NextFunction, Request, Response } from "express";
 import z from "zod";
 
-export const validateRequest = (schema : z.ZodType)=> {
-    return (req : Request,res : Response,next : NextFunction)=> {
-        const result = schema.safeParse(req.body);
+export const validateRequest = (schema: z.ZodType) => {
+  return (req: Request, res: Response, next: NextFunction) => {
+    const result = schema.safeParse(req.body);
 
-        if (!result.success) {
+    if (!result.success) {
       return res.status(400).json({
         message: "Validation failed",
         errors: result.error.issues.map((issue) => ({
@@ -15,8 +15,8 @@ export const validateRequest = (schema : z.ZodType)=> {
       });
     }
 
-        req.body = result.data
+    req.body = result.data;
 
-        next()
-    }
-}
+    next();
+  };
+};
