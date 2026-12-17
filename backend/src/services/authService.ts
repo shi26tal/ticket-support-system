@@ -4,6 +4,12 @@ import { z } from "zod";
 import { generateToken } from "../utils/generateToken.js";
 import { userRepository } from "../repository/userRepository.js";
 import { Role } from "../../generated/prisma/enums.js";
+import { tokenRepository } from "../repository/tokenRepository.js";
+import { randomUUID } from "crypto";
+import { generateRefreshToken,hashRefreshToken } from "../utils/generateRefreshToken.js";
+import { refreshTokenRepository } from "../repository/refreshTokenRepository.js";
+import { prisma } from "../config/db.js";
+
 
 // type definition
 // extract the inferred type
@@ -74,14 +80,29 @@ export const loginUser = async ({ username, password }: LoginData) => {
     throw new Error("invalid username or password");
   }
 
-  const token = await generateToken({
+  const accessToken = await generateToken({
     userId: user.id,
     username: user.username,
     role: user.role,
   });
 
+  const {token: refreshToken, tokenHash} = generateRefreshToken()
+
+  const familyId = randomUUID()
+
+  const expiresAt = new Date()
+  expiresAt.setDate(expiresAt.getDate() + 7)
+
+  await refreshTokenRepository.create({
+    tokenHash,
+    familyId,
+    userId: user.id,
+    expiresAt
+  })
+
   return {
-    token,
+    accessToken,
+    refreshToken,
     user: {
       id: user.id,
       name: user.name,
@@ -89,5 +110,106 @@ export const loginUser = async ({ username, password }: LoginData) => {
       email: user.email,
       role: user.role,
     },
+  };
+};
+
+
+// logout
+// jwt exp uses Unix time in seconds, where JS Date expects milliseconds
+export const logoutUser = async(jti: string, exp: number,refreshToken: string, userId: number) => {
+ 
+  const tokenHash = hashRefreshToken(refreshToken)
+
+  // Find the refresh token in the database.
+  const storedToken =
+    await refreshTokenRepository.findByTokenHash(tokenHash);
+
+     if (!storedToken) {
+    throw new Error("Invalid refresh token");
+  }
+
+  // Verify that the refresh token belongs to the authenticated user.
+  if (storedToken.userId !== userId) {
+    throw new Error("Refresh token does not belong to this user");
+  }
+
+  if (storedToken.revokedAt) {
+    throw new Error("Refresh token already revoked");
+  }
+
+  if (storedToken.expiresAt <= new Date()) {
+    throw new Error("Refresh token expired");
+  }
+
+   const expiresAt = new Date(exp * 1000)
+
+  await tokenRepository.revokeSession(jti,expiresAt,tokenHash)
+
+  return {
+    message: "Logged out successfully"
+  }
+}
+
+
+export const refreshUserSession = async (token: string) => {
+  // hash the incomming token
+  const tokenHash = hashRefreshToken(token);
+
+  // find the token
+  const storedToken = await refreshTokenRepository.findByTokenHash(tokenHash);
+
+  if (!storedToken) {
+    throw new Error("Invalid refresh token");
+  }
+
+  if (storedToken.revokedAt) {
+    await refreshTokenRepository.revokeByFamilyId(storedToken.familyId);
+    throw new Error("Refresh token reuse detected. Please log in again.");
+  }
+
+  if (storedToken.expiresAt <= new Date()) {
+    throw new Error("Refresh token expired. Please log in again.");
+  }
+
+  if (!storedToken.user.isActive) {
+    throw new Error("Account is deactivated");
+  }
+
+    // Generate a new access token
+  const accessToken = generateToken({
+    userId: storedToken.user.id,
+    username: storedToken.user.username,
+    role: storedToken.user.role,
+  });
+
+  // Generate a new refresh token
+  const {
+    token: newRefreshToken,
+    tokenHash: newTokenHash,
+  } = generateRefreshToken();
+
+  // Set new refresh token expiry to 7 days
+  const expiresAt = new Date();
+  expiresAt.setDate(expiresAt.getDate() + 7);
+
+  try {
+    await refreshTokenRepository.rotate(tokenHash, {
+      tokenHash: newTokenHash,
+      familyId: storedToken.familyId,
+      userId: storedToken.userId,
+      expiresAt,
+    });
+  } catch (error) {
+    if (error instanceof Error && error.message === "Refresh token already used") {
+      await refreshTokenRepository.revokeByFamilyId(storedToken.familyId);
+      throw new Error("Refresh token reuse detected. Please log in again.");
+    }
+
+    throw error;
+  }
+
+  return {
+    accessToken,
+    refreshToken: newRefreshToken,
   };
 };

@@ -36,7 +36,7 @@ export const createTicketService = async (
     throw new Error("Category not found or inactive");
   }
 
-  const agent = await userRepository.findLeastBusyAgent();
+  const agent = await userRepository.findLeastBusyAgent(data.categoryId);
 
   return ticketRepository.create({
     ...data,

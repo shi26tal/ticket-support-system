@@ -33,9 +33,12 @@ model User {
   updatedAt DateTime @updatedAt @db.Timestamptz
 
   // relation
-  tickets  Ticket[]        @relation("CustomerTickets")
-  assigned Ticket[]        @relation("AssignedTickets")
-  messages TicketMessage[]
+  tickets       Ticket[]        @relation("CustomerTickets")
+  assigned      Ticket[]        @relation("AssignedTickets")
+  messages      TicketMessage[]
+  refreshTokens RefreshToken[]
+
+  agentCategories AgentCategory[]
 }
 
 enum TicketStatus {
@@ -112,6 +115,53 @@ model TicketCategory {
 
   tickets Ticket[]
 
+  agentCategories AgentCategory[]
+
   createdAt DateTime @default(now()) @db.Timestamptz
   updatedAt DateTime @updatedAt @db.Timestamptz
+
+  
+}
+
+model TokenDenyList {
+  id        Int      @id @default(autoincrement())
+  jti       String   @unique
+  expiresAt DateTime @db.Timestamptz
+  createdAt DateTime @default(now()) @db.Timestamptz
+
+  @@index([expiresAt])
+}
+
+// familyId helps us track all refresh tokens that belong to the same login session.
+
+model RefreshToken {
+  id        Int    @id @default(autoincrement())
+  tokenHash String @unique
+  familyId  String
+  userId    Int
+
+  expiresAt DateTime  @db.Timestamptz
+  revokedAt DateTime? @db.Timestamptz
+
+  createdAt DateTime @default(now()) @db.Timestamptz
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([familyId])
+  @@index([expiresAt])
+}
+
+model AgentCategory {
+  id         Int @id @default(autoincrement())
+  agentId    Int
+  categoryId Int
+
+  agent    User           @relation(fields: [agentId], references: [id], onDelete: Cascade)
+  category TicketCategory @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+
+  createdAt DateTime @default(now()) @db.Timestamptz
+
+  @@unique([agentId, categoryId])
+  @@index([categoryId])
 }

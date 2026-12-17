@@ -61,7 +61,7 @@ export const assignTicketController = async (req: Request, res: Response) => {
     const ticket = await adminService.assignTicket(ticketId, req.body.agentId);
     return res.status(200).json({ message: "Ticket assigned", ticket });
   } catch (error) {
-    return res.status(400).json({message:"assign request failed"})
+    return res.status(400).json({message: error instanceof Error ? error.message : "Assign request failed"})
   }
 };
     

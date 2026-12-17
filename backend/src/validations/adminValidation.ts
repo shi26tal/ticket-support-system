@@ -11,3 +11,7 @@ export const assignTicketSchema = z.object({
 export const listUsersQuerySchema = z.object({
   role: z.enum(["CUSTOMER", "AGENT", "ADMIN"]).optional(),
 });
+
+export const assignAgentCategoriesSchema = z.object({
+  categoryIds: z.array(z.number().int().positive()).min(1),
+});

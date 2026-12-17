@@ -28,10 +28,14 @@ export const userRepository = {
     return await prisma.user.findMany();
   },
 
-  findLeastBusyAgent: async () => {
+  findLeastBusyAgent: async (categoryId: number) => {
     // fetch all active agent
     const agents = await prisma.user.findMany({
-      where: { role: "AGENT", isActive: true },
+      where: {
+        role: "AGENT",
+        isActive: true,
+        agentCategories: { some: { categoryId } },
+      },
 
       // select the agent id and count their assigned tickets
       select: {
@@ -78,5 +82,20 @@ export const userRepository = {
       where: { id },
       data: { isActive },
       select: { id: true, username: true, role: true, isActive: true },
+    }),
+
+  getProfile: (id: number) =>
+    prisma.user.findUnique({
+      where: { id },
+      select: {
+        id: true,
+        name: true,
+        username: true,
+        email: true,
+        role: true,
+        isActive: true,
+        createdAt: true,
+        updatedAt: true,
+      },
     }),
 };

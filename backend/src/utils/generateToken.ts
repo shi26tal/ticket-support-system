@@ -1,13 +1,16 @@
 import jwt  from "jsonwebtoken"
 import { Role } from "../../generated/prisma/enums.js"
+import { randomUUID } from "crypto"
 
 export type JWTPayload ={
     userId: number,
     username:string
     role: Role
+    jti: string
+    exp?: number
 }
 
-export const generateToken = ({userId,username,role}:JWTPayload)=> {
+export const generateToken = ({userId,username,role}: Omit<JWTPayload, "jti">)=> {
 
     const secretKey = process.env.JWT_SECRET;
     if(!secretKey){
@@ -17,10 +20,11 @@ export const generateToken = ({userId,username,role}:JWTPayload)=> {
     const payload = {
         userId,
         username,
-        role
+        role,
+        jti: randomUUID()
     }
 
-    const token = jwt.sign(payload,secretKey,{expiresIn: '1h'})
+    const token = jwt.sign(payload,secretKey,{expiresIn: "15m"})
 
     return token
 }
