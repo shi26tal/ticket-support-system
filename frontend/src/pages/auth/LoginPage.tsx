@@ -1,3 +1,6 @@
+import { useContext } from "react";
+import { useNavigate } from "react-router-dom";
+import { AuthContext } from "../../context/AuthContext";
 import { useState } from "react";
 import { Link, useLocation } from "react-router-dom";
 import { Eye, EyeOff, AlertCircle } from "lucide-react";
@@ -7,6 +10,8 @@ import Button from "../../components/ui/Button";
 import { loginUser } from "../../services/authService";
 
 const LoginPage = () => {
+  const auth = useContext(AuthContext);
+  const navigate = useNavigate();
   const [showPassword, setShowPassword] = useState(false);
   const [rememberMe, setRememberMe] = useState(true);
 
@@ -19,7 +24,7 @@ const LoginPage = () => {
     password: "",
   });
 
-  const handleSubmit = async(e: React.FormEvent<HTMLFormElement>) => {
+  const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
 
     if (!formData.username.trim() || !formData.password) {
@@ -30,7 +35,11 @@ const LoginPage = () => {
     try {
       const response = await loginUser(formData);
 
+       auth?.login(response.user, response.accessToken);
+
       console.log("Login successful:", response.user);
+
+      navigate("/dashboard")
     } catch (error) {
       console.error("Login failed:", error);
       alert("Login failed. Please check your credentials.");

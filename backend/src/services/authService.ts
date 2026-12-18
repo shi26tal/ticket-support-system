@@ -6,10 +6,12 @@ import { userRepository } from "../repository/userRepository.js";
 import { Role } from "../../generated/prisma/enums.js";
 import { tokenRepository } from "../repository/tokenRepository.js";
 import { randomUUID } from "crypto";
-import { generateRefreshToken,hashRefreshToken } from "../utils/generateRefreshToken.js";
+import {
+  generateRefreshToken,
+  hashRefreshToken,
+} from "../utils/generateRefreshToken.js";
 import { refreshTokenRepository } from "../repository/refreshTokenRepository.js";
 import { prisma } from "../config/db.js";
-
 
 // type definition
 // extract the inferred type
@@ -17,29 +19,30 @@ type RegisterData = z.infer<typeof registerSchema>;
 type LoginData = z.infer<typeof loginSchema>;
 
 // register - logic
-export const createAccount = async (data : RegisterData,role:Role) => {
+export const createAccount = async (data: RegisterData, role: Role) => {
   // check if email already exist
-  
-  const existingUser = await userRepository.findByUsername(data.username)
+
+  const existingUser = await userRepository.findByUsername(data.username);
 
   if (existingUser) {
     throw new Error("user with this username already exists");
   }
 
-  const existingEmail = await userRepository.findByEmail(data.email)
+  const existingEmail = await userRepository.findByEmail(data.email);
 
-  if(existingEmail){
-    throw new Error("user with this email already exists")
+  if (existingEmail) {
+    throw new Error("user with this email already exists");
   }
-
 
   // hash password
   const hashedPassword = await bcrypt.hash(data.password, 10);
 
   // create user
   const user = await userRepository.createUser({
-   ...data,password: hashedPassword, role
-  })
+    ...data,
+    password: hashedPassword,
+    role,
+  });
 
   // yeta bata user aayo
 
@@ -47,7 +50,7 @@ export const createAccount = async (data : RegisterData,role:Role) => {
   return {
     id: user.id,
     name: user.name,
-    username:user.username,
+    username: user.username,
     email: user.email,
     role: user.role,
     createdAt: user.createdAt,
@@ -56,21 +59,21 @@ export const createAccount = async (data : RegisterData,role:Role) => {
 
 // one createAccount function can be used to create both customer and agent accounts, so we can create two separate functions for that
 
-export const createUser = (data: RegisterData) => createAccount(data, "CUSTOMER");
+export const createUser = (data: RegisterData) =>
+  createAccount(data, "CUSTOMER");
 export const createAgent = (data: RegisterData) => createAccount(data, "AGENT");
-
 
 // login
 export const loginUser = async ({ username, password }: LoginData) => {
   // find user by username
-  const user = await userRepository.findByUsername(username)
+  const user = await userRepository.findByUsername(username);
 
   if (!user) {
     throw new Error("invalid username or password");
   }
 
-  if(!user.isActive){
-    throw new Error("Account is deactivated")
+  if (!user.isActive) {
+    throw new Error("Account is deactivated");
   }
 
   // compare  entered password with hashed password
@@ -86,19 +89,19 @@ export const loginUser = async ({ username, password }: LoginData) => {
     role: user.role,
   });
 
-  const {token: refreshToken, tokenHash} = generateRefreshToken()
+  const { token: refreshToken, tokenHash } = generateRefreshToken();
 
-  const familyId = randomUUID()
+  const familyId = randomUUID();
 
-  const expiresAt = new Date()
-  expiresAt.setDate(expiresAt.getDate() + 7)
+  const expiresAt = new Date();
+  expiresAt.setDate(expiresAt.getDate() + 7);
 
   await refreshTokenRepository.create({
     tokenHash,
     familyId,
     userId: user.id,
-    expiresAt
-  })
+    expiresAt,
+  });
 
   return {
     accessToken,
@@ -106,25 +109,27 @@ export const loginUser = async ({ username, password }: LoginData) => {
     user: {
       id: user.id,
       name: user.name,
-      username:user.username,
+      username: user.username,
       email: user.email,
       role: user.role,
     },
   };
 };
 
-
 // logout
 // jwt exp uses Unix time in seconds, where JS Date expects milliseconds
-export const logoutUser = async(jti: string, exp: number,refreshToken: string, userId: number) => {
- 
-  const tokenHash = hashRefreshToken(refreshToken)
+export const logoutUser = async (
+  jti: string,
+  exp: number,
+  refreshToken: string,
+  userId: number,
+) => {
+  const tokenHash = hashRefreshToken(refreshToken);
 
   // Find the refresh token in the database.
-  const storedToken =
-    await refreshTokenRepository.findByTokenHash(tokenHash);
+  const storedToken = await refreshTokenRepository.findByTokenHash(tokenHash);
 
-     if (!storedToken) {
+  if (!storedToken) {
     throw new Error("Invalid refresh token");
   }
 
@@ -141,15 +146,14 @@ export const logoutUser = async(jti: string, exp: number,refreshToken: string, u
     throw new Error("Refresh token expired");
   }
 
-   const expiresAt = new Date(exp * 1000)
+  const expiresAt = new Date(exp * 1000);
 
-  await tokenRepository.revokeSession(jti,expiresAt,tokenHash)
+  await tokenRepository.revokeSession(jti, expiresAt, tokenHash);
 
   return {
-    message: "Logged out successfully"
-  }
-}
-
+    message: "Logged out successfully",
+  };
+};
 
 export const refreshUserSession = async (token: string) => {
   // hash the incomming token
@@ -175,7 +179,7 @@ export const refreshUserSession = async (token: string) => {
     throw new Error("Account is deactivated");
   }
 
-    // Generate a new access token
+  // Generate a new access token
   const accessToken = generateToken({
     userId: storedToken.user.id,
     username: storedToken.user.username,
@@ -183,10 +187,8 @@ export const refreshUserSession = async (token: string) => {
   });
 
   // Generate a new refresh token
-  const {
-    token: newRefreshToken,
-    tokenHash: newTokenHash,
-  } = generateRefreshToken();
+  const { token: newRefreshToken, tokenHash: newTokenHash } =
+    generateRefreshToken();
 
   // Set new refresh token expiry to 7 days
   const expiresAt = new Date();
@@ -200,7 +202,10 @@ export const refreshUserSession = async (token: string) => {
       expiresAt,
     });
   } catch (error) {
-    if (error instanceof Error && error.message === "Refresh token already used") {
+    if (
+      error instanceof Error &&
+      error.message === "Refresh token already used"
+    ) {
       await refreshTokenRepository.revokeByFamilyId(storedToken.familyId);
       throw new Error("Refresh token reuse detected. Please log in again.");
     }
@@ -211,5 +216,12 @@ export const refreshUserSession = async (token: string) => {
   return {
     accessToken,
     refreshToken: newRefreshToken,
+    user: {
+      id: storedToken.user.id,
+      name: storedToken.user.name,
+      username: storedToken.user.username,
+      email: storedToken.user.email,
+      role: storedToken.user.role,
+    },
   };
 };

@@ -1,4 +1,11 @@
-import { createContext, useState, type ReactNode } from "react";
+import {
+  createContext,
+  useState,
+  useRef,
+  useEffect,
+  type ReactNode,
+} from "react";
+import { refreshSession } from "../services/authService";
 
 export interface User {
   id: number;
@@ -11,15 +18,10 @@ export interface User {
 interface AuthContextType {
   user: User | null;
   accessToken: string | null;
-  refreshToken: string | null;
   isAuthenticated: boolean;
+  isLoading: boolean;
 
-  login: (
-    user: User,
-    accessToken: string,
-    refreshToken: string,
-    rememberMe: boolean,
-  ) => void;
+  login: (user: User, accessToken: string) => void;
 }
 
 export const AuthContext = createContext<AuthContextType | null>(null);
@@ -28,36 +30,47 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
   const [user, setUser] = useState<User | null>(null);
 
   const [accessToken, setAccessToken] = useState<string | null>(null);
-
-  const [refreshToken, setRefreshToken] = useState<string | null>(null);
+  const [isLoading, setIsLoading] = useState(true);
+  const hasRestoredSession = useRef(false);
 
   const isAuthenticated = user !== null;
 
-  const login = (
-    user: User,
-    accessToken: string,
-    refreshToken: string,
-    rememberMe: boolean,
-  ) => {
+  const login = (user: User, accessToken: string) => {
     setUser(user);
     setAccessToken(accessToken);
-    setRefreshToken(refreshToken);
-
-    const storage = rememberMe ? localStorage : sessionStorage;
-
-    storage.setItem("accessToken", accessToken);
-    storage.setItem("refreshToken", refreshToken);
-    storage.setItem("user", JSON.stringify(user));
   };
+
+  useEffect(() => {
+  if (hasRestoredSession.current) return;
+
+  hasRestoredSession.current = true;
+
+  const restoreSession = async () => {
+    try {
+      const response = await refreshSession();
+
+      setUser(response.user);
+      setAccessToken(response.accessToken);
+    } catch (error) {
+      console.log("No active session found.",error);
+      setUser(null);
+      setAccessToken(null);
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  restoreSession();
+}, []);
 
   return (
     <AuthContext.Provider
       value={{
         user,
         accessToken,
-        refreshToken,
         isAuthenticated,
-        login
+        isLoading,
+        login,
       }}
     >
       {children}
