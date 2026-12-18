@@ -38,7 +38,17 @@ export const login = async (req: Request, res: Response) => {
   try {
     const result = await loginUser(req.body);
 
-    return res.status(200).json(result);
+    const { refreshToken, ...responseData } = result;
+
+    res.cookie("refreshToken", refreshToken, {
+      httpOnly: true,
+      secure: process.env.NODE_ENV === "production",
+      sameSite: "lax",
+      path: "/auth",
+      maxAge: 7 * 24 * 60 * 60 * 1000,
+    });
+
+    return res.status(200).json(responseData);
   } catch (error) {
     if (error instanceof Error) {
       if (error.message === "invalid username or password") {
@@ -59,7 +69,7 @@ export const logout = async (req: Request, res: Response) => {
     const jti = req.headers["x-auth-jti"] as string;
     const exp = Number(req.headers["x-auth-exp"]);
     const userId = Number(req.headers["x-auth-user-id"]);
-    const { refreshToken } = req.body;
+    const refreshToken = req.cookies.refreshToken;
 
     if (!refreshToken) {
       return res.status(400).json({
@@ -67,7 +77,14 @@ export const logout = async (req: Request, res: Response) => {
       });
     }
 
-    await logoutUser(jti, exp, refreshToken,userId);
+    await logoutUser(jti, exp, refreshToken, userId);
+
+    res.clearCookie("refreshToken", {
+      httpOnly: true,
+      secure: process.env.NODE_ENV === "production",
+      sameSite: "lax",
+      path: "/auth",
+    });
 
     return res.status(200).json({
       message: "Logged out successfully",
@@ -93,7 +110,7 @@ export const logout = async (req: Request, res: Response) => {
 
 export const refresh = async (req: Request, res: Response) => {
   try {
-    const { refreshToken } = req.body;
+    const refreshToken = req.cookies.refreshToken;
 
     if (!refreshToken) {
       return res.status(400).json({
@@ -103,9 +120,20 @@ export const refresh = async (req: Request, res: Response) => {
 
     const result = await refreshUserSession(refreshToken);
 
+    const { refreshToken: newRefreshToken, ...responseData } = result;
+
+    // Store the rotated refresh token in the cookie
+    res.cookie("refreshToken", newRefreshToken, {
+      httpOnly: true,
+      secure: process.env.NODE_ENV === "production",
+      sameSite: "lax",
+      path: "/auth",
+      maxAge: 7 * 24 * 60 * 60 * 1000,
+    });
+
     return res.status(200).json({
       message: "Token refreshed successfully",
-      ...result,
+      ...responseData,
     });
   } catch (error) {
     if (error instanceof Error) {

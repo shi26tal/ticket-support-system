@@ -1,16 +1,21 @@
-import { Route, Routes } from "react-router-dom"
-import LoginPage from "../pages/auth/LoginPage"
-
+import { Navigate, Route, Routes } from "react-router-dom";
+import LoginPage from "../pages/auth/LoginPage";
+import RegisterPage from "../pages/auth/RegisterPage";
 
 const AppRoutes = () => {
   return (
     <Routes>
-        <Route path="/login" element={<LoginPage />}></Route>
+      {/* redirect to login page */}
+      <Route path="/" element={<Navigate to="/login" replace />} />
 
-        {/* dashboard */}
-        <Route path=""></Route>
+      <Route path="/login" element={<LoginPage />} />
+      <Route path="/register" element={<RegisterPage />} />
+
+      <Route path="*" element={<Navigate to="/login" replace />} />
+
+      
     </Routes>
-  )
-}
+  );
+};
 
-export default AppRoutes
+export default AppRoutes;
